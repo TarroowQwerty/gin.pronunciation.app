@@ -1,0 +1,622 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>英語 発音チェッカー(音素診断)</title>
+<style>
+  :root{--bg:#f4f6fb;--card:#fff;--ink:#1f2937;--sub:#6b7280;--line:#e5e7eb;--pri:#2563eb;--teal:#0f766e;--bad:#dc2626}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",Roboto,sans-serif;line-height:1.6}
+  header{background:linear-gradient(135deg,#0f766e,#2563eb);color:#fff;padding:18px 20px}
+  header h1{margin:0;font-size:22px}
+  header p{margin:2px 0 0;font-size:14px;opacity:.92}
+  main{max-width:960px;margin:0 auto;padding:16px}
+  section{background:var(--card);border-radius:14px;padding:16px 18px;margin-bottom:14px;box-shadow:0 1px 3px rgba(0,0,0,.08)}
+  h2{font-size:17px;margin:0 0 10px}
+  textarea{width:100%;min-height:150px;font-size:18px;line-height:1.7;padding:10px;border:2px solid var(--line);border-radius:10px;font-family:Georgia,"Times New Roman",serif;resize:vertical}
+  textarea:focus{outline:none;border-color:var(--pri)}
+  .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:10px}
+  button{font-size:16px;padding:10px 16px;border-radius:10px;border:2px solid var(--pri);background:#fff;color:var(--pri);cursor:pointer;font-weight:600}
+  button:hover{background:#eff6ff}
+  button.primary{background:var(--pri);color:#fff}
+  button.primary:hover{background:#1d4ed8}
+  button.rec{background:var(--bad);border-color:var(--bad);color:#fff;font-size:19px;padding:14px 24px}
+  button.rec:hover{background:#b91c1c}
+  button:disabled{opacity:.5;cursor:not-allowed}
+  select{font-size:15px;padding:7px;border-radius:8px;border:2px solid var(--line)}
+  .small{font-size:13px;color:var(--sub)}
+  .banner{padding:10px 12px;border-radius:10px;margin:10px 0;font-size:14px}
+  .banner.warn{background:#fffbeb;border:1px solid #fcd34d}
+  .banner.err{background:#fef2f2;border:1px solid #fca5a5}
+  .banner.info{background:#eff6ff;border:1px solid #bfdbfe}
+  .banner.ok{background:#f0fdf4;border:1px solid #86efac}
+  .prog{height:14px;background:#e5e7eb;border-radius:8px;overflow:hidden;flex:1;min-width:180px}
+  .prog>div{height:100%;width:0;background:var(--teal);transition:width .2s}
+  #words{display:flex;flex-wrap:wrap;gap:8px 10px;margin-top:10px}
+  .wc{border:2px solid var(--line);border-radius:10px;padding:4px 8px;text-align:center;min-width:48px;cursor:pointer;background:#fff}
+  .wc:hover{border-color:#93c5fd}
+  .wc.good{border-color:#86efac;background:#f0fdf4}
+  .wc.mid{border-color:#fcd34d;background:#fffbeb}
+  .wc.low{border-color:#fca5a5;background:#fef2f2}
+  .wc.unk{opacity:.5;cursor:default}
+  .wc .en{font-family:Georgia,serif;font-size:16px;font-weight:700}
+  .wc .ipa{font-size:15px;letter-spacing:1px}
+  .p.ok{color:#15803d}
+  .p.near{color:#b45309}
+  .p.sub{color:#dc2626;font-weight:700}
+  .p.del{color:#dc2626;font-weight:700;text-decoration:line-through}
+  .tip{border-left:4px solid var(--teal);background:#f0fdfa;padding:6px 10px;margin:8px 0;border-radius:6px;font-size:14px}
+  .score{display:flex;flex-wrap:wrap;gap:18px;align-items:center}
+  .big{font-size:56px;font-weight:800;line-height:1}
+  .big small{font-size:18px;font-weight:600;color:var(--sub)}
+  .verdict{font-size:18px;font-weight:700}
+  .practice button{padding:4px 10px;font-size:14px;margin:3px}
+  audio{width:100%;margin-top:6px}
+  footer{max-width:960px;margin:0 auto;padding:0 16px 30px;font-size:12px;color:var(--sub)}
+</style>
+</head>
+<body>
+<header>
+  <h1>🎤 英語 発音チェッカー(音素診断)</h1>
+  <p>英文をはりつけて → 見本を聞いて → 声に出して読む → 一つひとつの音のまちがいを教えてくれます</p>
+</header>
+<main>
+  <section>
+    <h2>① 準備 <span class="small">(ページを開くと、自動でAIモデルを読み込みます)</span></h2>
+    <div class="row" style="margin-top:0">
+      <div class="prog"><div id="progBar"></div></div>
+      <span id="progTxt" class="small">読み込み前</span>
+    </div>
+    <div class="small" style="margin-top:6px">はじめての読み込みは1〜2分かかります。2回目からは、保存されているので短くなります。読み込みが終わるまで、録音ボタンは押せません。</div>
+    <div id="loadMsg"></div>
+    <div class="row"><button id="btnLoad" style="display:none">🔁 もう一度読み込む</button></div>
+  </section>
+
+  <section>
+    <h2>② 英文をはりつける</h2>
+    <textarea id="refText" spellcheck="false" placeholder="ここに英文をコピー＆ペースト(90語くらいがおすすめ)"></textarea>
+    <div class="row">
+      <span class="small" id="wc">0 words</span>
+      <button id="btnSample" type="button">サンプル文</button>
+      <button id="btnClear" type="button">クリア</button>
+    </div>
+  </section>
+
+  <section>
+    <h2>③ 見本を聞く</h2>
+    <div class="row" style="margin-top:0">
+      <button id="btnModel" class="primary">🔊 見本を聞く</button>
+      <button id="btnStopModel">⏹ 止める</button>
+      <label class="small">速さ
+        <select id="rate">
+          <option value="0.7">ゆっくり</option>
+          <option value="0.85" selected>ふつう</option>
+          <option value="1">はやい</option>
+        </select>
+      </label>
+    </div>
+  </section>
+
+  <section>
+    <h2>④ 声に出して読む</h2>
+    <div class="row" style="margin-top:0">
+      <button id="btnRec" class="rec" disabled>🎙 録音スタート</button>
+      <span id="timer" class="small">0:00</span>
+    </div>
+    <div class="small" style="margin-top:6px">読み終わったら「録音ストップ」。長さの目安の3倍くらいの時間で結果が出ます(例: 30秒読むと、約1分半)。解析中は画面がしばらく止まって見えますが、そのままお待ちください。</div>
+    <div id="recMsg"></div>
+  </section>
+
+  <section id="resSec" style="display:none">
+    <h2>⑤ 結果</h2>
+    <div id="resBanner"></div>
+    <div class="score">
+      <div><div class="small">音の正確さ(目安)</div><div class="big"><span id="accNum">--</span><small> / 100</small></div></div>
+      <div>
+        <div class="verdict" id="verdict"></div>
+        <div class="small" style="margin-top:4px"><span class="p ok">■ 正しい</span>　<span class="p near">■ ほぼ正しい</span>　<span class="p sub">■ 別の音に聞こえた</span>　<span class="p del">■ 聞こえなかった</span></div>
+        <div class="small">単語をクリックすると、その単語の見本が聞けます。</div>
+      </div>
+    </div>
+    <div id="words"></div>
+    <h2 style="margin-top:16px">練習のヒント</h2>
+    <div id="tips"></div>
+    <div id="practiceBox" class="practice"></div>
+    <h2 style="margin-top:16px">自分の声をふり返る</h2>
+    <audio id="player" controls></audio>
+    <div class="row">
+      <button id="btnCompare">🔊 見本 → 自分の声 の順に聞く</button>
+      <button id="btnRetry" class="primary">🔁 もう一度チャレンジ</button>
+    </div>
+    <div class="small" style="margin-top:8px">※ 点数は目安です。AIが聞き取った音と、辞書の正しい音を比べています。子どもの声や強いなまり、まわりの雑音では、まちがって判定されることがあります。</div>
+  </section>
+
+</main>
+<footer>
+  <p>このページのAIモデル(音素認識)は、あなたの端末の中で動きます。録音した声は、インターネットには送られません。録音は端末の中だけに一時的に置かれ、ページを閉じると消えます。</p>
+  <p><a href="index.html">← 単語ごとの採点(音声認識版)のページへ</a></p>
+</footer>
+
+<script type="module">
+// ======================================================================
+// PURE LOGIC
+// ==== PURE:START
+const NUMW = {0:'zero',1:'one',2:'two',3:'three',4:'four',5:'five',6:'six',7:'seven',8:'eight',9:'nine',10:'ten',11:'eleven',12:'twelve',13:'thirteen',14:'fourteen',15:'fifteen',16:'sixteen',17:'seventeen',18:'eighteen',19:'nineteen',20:'twenty'};
+function tokenize(text){
+  const re = /[A-Za-z0-9]+(?:['’][A-Za-z]+)*/g; const out=[]; let m;
+  while ((m = re.exec(text)) !== null) out.push({raw:m[0], start:m.index, end:m.index+m[0].length});
+  return out;
+}
+const ARPA2IPA = {AA:'ɑ',AE:'æ',AH:'ʌ',AO:'ɔ',AW:'aʊ',AY:'aɪ',B:'b',CH:'ʧ',D:'d',DH:'ð',EH:'ɛ',ER:'ɝ',EY:'e',F:'f',G:'ɡ',HH:'h',IH:'ɪ',IY:'i',JH:'ʤ',K:'k',L:'l',M:'m',N:'n',NG:'ŋ',OW:'o',OY:'ɔɪ',P:'p',R:'ɹ',S:'s',SH:'ʃ',T:'t',TH:'θ',UH:'ʊ',UW:'u',V:'v',W:'w',Y:'j',Z:'z',ZH:'ʒ'};
+function arpaToCanon(ph){
+  const m = /^([A-Z]+)([012])?$/.exec(ph);
+  if (!m) return null;
+  if (m[1]==='AH' && m[2]==='0') return 'ə';
+  return ARPA2IPA[m[1]] || null;
+}
+// モデルが出すIPA文字列を、比較用の記号列にそろえる
+function canonFromIPA(str){
+  let s = String(str).normalize('NFC')
+    .replace(/[ˈˌː.|]/g, '')
+    .replace(/[̀-ͯ]/g, '')
+    .replace(/dʒ/g, 'ʤ').replace(/tʃ/g, 'ʧ')
+    .replace(/eɪ/g, 'e').replace(/oʊ/g, 'o').replace(/əʊ/g, 'o')
+    .replace(/ɚ/g, 'ɝ').replace(/ɜ/g, 'ɝ')
+    .replace(/r/g, 'ɹ').replace(/g/g, 'ɡ')
+    .replace(/ɐ/g, 'ʌ').replace(/ɫ/g, 'l');
+  const ch = Array.from(s).filter(c => !/\s/.test(c));
+  const out = [];
+  for (let i=0;i<ch.length;i++){
+    const a = ch[i], b = ch[i+1];
+    if (a==='a' && b==='ɪ'){ out.push('aɪ'); i++; }
+    else if (a==='a' && b==='ʊ'){ out.push('aʊ'); i++; }
+    else if (a==='ɔ' && b==='ɪ'){ out.push('ɔɪ'); i++; }
+    else if (a==='e' && b==='ɪ'){ out.push('e'); i++; }
+    else if (a==='o' && b==='ʊ'){ out.push('o'); i++; }
+    else out.push(a);
+  }
+  return out;
+}
+function splitIPAUnits(ipaStr){ return canonFromIPA(ipaStr); }
+
+// CMU辞書(cmudict.dict形式)から、必要な単語だけ取り出す
+function lookupDict(text, needed){
+  const map = new Map();
+  const lines = text.split('\n');
+  for (const line of lines){
+    if (!line || line.charCodeAt(0) === 59) continue; // ';'
+    const sp = line.indexOf(' ');
+    if (sp < 0) continue;
+    let w = line.slice(0, sp);
+    const par = w.indexOf('(');
+    if (par > 0) w = w.slice(0, par);
+    if (!needed.has(w)) continue;
+    let rest = line.slice(sp+1); const h = rest.indexOf('#'); if (h>=0) rest = rest.slice(0,h);
+    const ph = rest.trim().split(/\s+/).map(arpaToCanon).filter(Boolean);
+    if (!ph.length) continue;
+    if (!map.has(w)) map.set(w, []);
+    map.get(w).push(ph);
+  }
+  return map;
+}
+
+const SIM = [['ə','ʌ',0.3],['ə','ɨ',0.3],['ʌ','ɨ',0.3],['t','ɾ',0.3],['d','ɾ',0.3],['t','ʔ',0.3],['ɝ','ɹ',0.6],['ɪ','ɨ',0.4]];
+function subCost(a,b){
+  if (a===b) return 0;
+  for (const [x,y,c] of SIM) if ((a===x&&b===y)||(a===y&&b===x)) return c;
+  return 1;
+}
+function delCost(a){ return a==='ə' ? 0.6 : 1; }
+
+function alignPh(R, H){
+  const n=R.length, m=H.length, W=m+1;
+  const D = new Float64Array((n+1)*W);
+  for (let j=1;j<=m;j++) D[j]=j;
+  for (let i=1;i<=n;i++) D[i*W] = D[(i-1)*W] + delCost(R[i-1]);
+  for (let i=1;i<=n;i++){
+    for (let j=1;j<=m;j++){
+      D[i*W+j] = Math.min(D[(i-1)*W+j-1]+subCost(R[i-1],H[j-1]), D[(i-1)*W+j]+delCost(R[i-1]), D[i*W+j-1]+1);
+    }
+  }
+  const res = R.map(() => ({status:'del', heard:null}));
+  let i=n, j=m; const eq=(a,b)=>Math.abs(a-b)<1e-9;
+  while (i>0 || j>0){
+    if (i>0 && j>0 && eq(D[i*W+j], D[(i-1)*W+j-1]+subCost(R[i-1],H[j-1]))){
+      const c = subCost(R[i-1],H[j-1]);
+      res[i-1] = {status: c===0?'ok':(c<=0.6?'near':'sub'), heard:H[j-1]};
+      i--; j--;
+    } else if (i>0 && eq(D[i*W+j], D[(i-1)*W+j]+delCost(R[i-1]))){
+      res[i-1] = {status:'del', heard:null}; i--;
+    } else { j--; }
+  }
+  return {res, cost:D[n*W+m]};
+}
+
+function evaluatePhonemes(refText, heardIPA, dictText){
+  const toks = tokenize(refText);
+  const words = toks.map(t => {
+    const w = t.raw.toLowerCase().replace(/’/g, "'");
+    return (/^\d+$/.test(w) && NUMW[Number(w)]) ? NUMW[Number(w)] : w;
+  });
+  const dict = lookupDict(dictText, new Set(words));
+  const H = canonFromIPA(heardIPA);
+  const choice = words.map(() => 0);
+  const build = () => {
+    const R=[], owner=[];
+    words.forEach((w,wi) => { const v = dict.get(w); if (!v) return; v[choice[wi]].forEach(p => { R.push(p); owner.push(wi); }); });
+    return {R, owner};
+  };
+  let cur = build(), best = alignPh(cur.R, H);
+  words.forEach((w, wi) => {
+    const v = dict.get(w);
+    if (!v || v.length < 2) return;
+    let keep = choice[wi], keepCost = best.cost;
+    for (let k=0;k<v.length;k++){
+      if (k === keep) continue;
+      choice[wi] = k;
+      const t = build(), a = alignPh(t.R, H);
+      if (a.cost < keepCost - 1e-9){ keep = k; keepCost = a.cost; }
+    }
+    choice[wi] = keep;
+  });
+  cur = build(); best = alignPh(cur.R, H);
+
+  const out = words.map((w,i) => ({raw:toks[i].raw, known:dict.has(w), phones:[], score:null}));
+  cur.R.forEach((p, k) => { out[cur.owner[k]].phones.push({p, status:best.res[k].status, heard:best.res[k].heard}); });
+  let credit=0, count=0; const conf = new Map();
+  out.forEach(wd => {
+    if (!wd.known) return;
+    let c=0;
+    wd.phones.forEach(ph => {
+      const v = ph.status==='ok'?1:(ph.status==='near'?0.7:0);
+      c += v; credit += v; count++;
+      if (ph.status==='sub' || ph.status==='del'){
+        const key = ph.p + '>' + (ph.heard || '∅');
+        conf.set(key, (conf.get(key)||0)+1);
+      }
+    });
+    wd.score = wd.phones.length ? c/wd.phones.length : null;
+  });
+  const confusions = Array.from(conf.entries()).map(([key,n]) => ({key, n})).sort((a,b)=>b.n-a.n);
+  return {words:out, accuracy: count ? credit/count*100 : null, confusions, heardCanon:H, phonemeCount:count};
+}
+
+const PAIR_TIPS = {
+  'ɹ>l':'R(ɹ)がLに聞こえました。舌先を上げて、口の中のどこにもつけない練習をしましょう。',
+  'l>ɹ':'L(l)がRに聞こえました。舌先を上の前歯のうしろ(歯ぐき)にしっかりつけましょう。',
+  'θ>s':'th(θ)がサ行に聞こえました。舌先を上下の歯で軽くはさんで、息だけを出します。',
+  'θ>t':'th(θ)がタ行に聞こえました。舌を歯にはさんで、息を出しつづけます。',
+  'ð>z':'th(ð)がザ行に聞こえました。舌を歯にはさんだまま、声を出します。',
+  'ð>d':'th(ð)がダ行に聞こえました。舌で歯をふさがず、すき間から声と息を出します。',
+  'v>b':'v がバ行に聞こえました。上の前歯を下くちびるに軽くあてて、声を出します。',
+  'f>h':'f がハ行に聞こえました。上の前歯を下くちびるにあてましょう。',
+  'æ>ɛ':'æ が「エ」に聞こえました。口をもっと大きく開けて、「エ」と「ア」の間の音を。',
+  'æ>ʌ':'æ が「ア」に聞こえました。口を横にも開いて、「エ」に近づけます。',
+  'ʌ>ɑ':'ʌ が長い「アー」に聞こえました。口を開けすぎず、短く強く。',
+  'ɪ>i':'ɪ が「イー」に聞こえました。口を横に引かず、ゆるく短い音で。',
+  'ʊ>u':'ʊ が「ウー」に聞こえました。唇を丸めすぎず、短く。'
+};
+const PH_TIPS = {
+  'ɹ':'R(ɹ): 舌先をどこにもつけず、口の奥で少し丸めます。',
+  'l':'L(l): 舌先を上の前歯のうしろにしっかりつけて、声を出します。',
+  'θ':'th(θ): 舌先を上下の歯ではさんで、息だけを出します。',
+  'ð':'th(ð): 舌先を歯ではさんで、声を出します。',
+  'v':'v: 上の前歯を下くちびるにあてて、声を出します。',
+  'f':'f: 上の前歯を下くちびるにあてて、息だけを出します。',
+  'æ':'æ: 口を大きく開けて「エ」と「ア」の間の音。',
+  'ʌ':'ʌ: 口をあまり開けず、短く強い「ア」。',
+  'ɑ':'ɑ: 口を縦に大きく開けて「アー」。',
+  'ɝ':'ɝ: 口を丸めずに舌を奥に引いて、「アー」とRを同時に。',
+  'ɪ':'ɪ: 「イ」と「エ」の間のゆるい短い音。',
+  'ʊ':'ʊ: 唇を丸めすぎない短い「ウ」。',
+  'ŋ':'ŋ: 舌のつけ根を持ち上げて、鼻から声を出します(「グ」は言わない)。',
+  'ʃ':'ʃ: 唇を丸めて息を出す「シュ」。'
+};
+function tipFor(key){
+  if (PAIR_TIPS[key]) return PAIR_TIPS[key];
+  const exp = key.split('>')[0];
+  return PH_TIPS[exp] || null;
+}
+
+function splitChunks(x, sr, target, search){
+  target = target || 10; search = search || 2.5;
+  const chunks = []; let start = 0; const n = x.length; const fr = Math.round(sr*0.03);
+  while (n - start > (target+search)*sr){
+    const a = start + Math.round((target-search)*sr), b = start + Math.round((target+search)*sr);
+    let best = a, bestE = Infinity;
+    for (let i=a; i+fr<b; i+=fr){
+      let e=0; for (let k=0;k<fr;k++){ const v=x[i+k]; e+=v*v; }
+      if (e < bestE){ bestE = e; best = i + (fr>>1); }
+    }
+    chunks.push(x.subarray(start, best)); start = best;
+  }
+  chunks.push(x.subarray(start));
+  return chunks.filter(c => c.length > sr*0.3);
+}
+// ==== PURE:END
+// ======================================================================
+
+const $ = id => document.getElementById(id);
+const MODEL_ID = 'robg/speako-phoneme-recognizer';
+const SAMPLE = "Hello, everyone. My name is Ken, and I live in Japan. I like to play tennis with my friends. Last Sunday, we went to a park near my house. The weather was sunny and warm, so we played for two hours.";
+const RTF_GUESS = 3.3;   // 先生の端末での測定値(解析時間 ÷ 録音の長さ)。残り時間の目安に使う
+
+const SECURE = !!window.isSecureContext;
+let asr = null, tf = null, dictText = null, loading = false;
+
+const setMsg = (id, cls, text) => {
+  const box = $(id); box.textContent = '';
+  if (!text) return;
+  const d = document.createElement('div'); d.className = 'banner ' + cls; d.textContent = text; box.appendChild(d);
+};
+
+// ---- https の確認(マイクには https が必要) ----
+if (!SECURE) setMsg('loadMsg', 'err', 'このページは https で開かれていません。マイクが使えません。https:// から始まるURLで開いてください。');
+
+// ---- 辞書 ----
+async function loadDict(){
+  if (dictText) return;
+  const urls = ['./cmudict.dict', 'https://raw.githubusercontent.com/cmusphinx/cmudict/master/cmudict.dict'];
+  const errs = [];
+  for (const u of urls){
+    try {
+      const r = await fetch(u);
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      const t = await r.text();
+      if (t.length < 100000) throw new Error('辞書が小さすぎます');
+      dictText = t;
+      return;
+    } catch(e){ errs.push(u + ' → ' + e.message); }
+  }
+  throw new Error('発音辞書(cmudict.dict)を読み込めませんでした\n' + errs.join('\n'));
+}
+
+// ---- モデル ----
+async function loadModel(){
+  if (loading) return;
+  loading = true; asr = null;
+  $('btnRec').disabled = true; $('btnLoad').style.display = 'none';
+  setMsg('loadMsg', '', '');
+  $('progBar').style.width = '0';
+  const t0 = performance.now();
+  try {
+    $('progTxt').textContent = 'ライブラリを読み込み中…';
+    tf = tf || await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3');
+    const env = tf.env;
+    env.allowRemoteModels = true; env.allowLocalModels = false;
+    const files = {};
+    asr = await tf.pipeline('automatic-speech-recognition', MODEL_ID, {
+      dtype:'q8', device:'wasm',
+      progress_callback: p => {
+        if (p.status === 'progress' && p.file){
+          files[p.file] = {loaded:p.loaded, total:p.total};
+          const f = files[p.file];
+          if (/onnx/.test(p.file) && f.total){
+            $('progBar').style.width = (f.loaded/f.total*100).toFixed(0) + '%';
+            $('progTxt').textContent = `モデル ${(f.loaded/1048576).toFixed(0)} / ${(f.total/1048576).toFixed(0)} MB`;
+          }
+        } else if (p.status === 'ready'){ $('progTxt').textContent = '準備中…'; }
+      }
+    });
+    $('progTxt').textContent = '発音辞書を読み込み中…';
+    await loadDict();
+    $('progBar').style.width = '100%';
+    $('progTxt').textContent = `✅ 準備OK(${((performance.now() - t0)/1000).toFixed(0)}秒)`;
+    if (SECURE) $('btnRec').disabled = false;
+  } catch(e){
+    console.error(e);
+    asr = null;
+    $('progTxt').textContent = '❌ 読み込めませんでした';
+    setMsg('loadMsg', 'err', '読み込めませんでした: ' + (e && e.message ? e.message : e) +
+      '\n(学校のフィルタが cdn.jsdelivr.net や huggingface.co を止めている可能性があります。この文面をそのまま先生に知らせてください)');
+    $('btnLoad').style.display = '';
+  }
+  loading = false;
+}
+$('btnLoad').addEventListener('click', loadModel);
+
+// ---- 見本の読み上げ ----
+let voices = [], speakToken = 0;
+function loadVoices(){
+  if (!('speechSynthesis' in window)) return;
+  voices = speechSynthesis.getVoices().filter(v => /^en/i.test(v.lang));
+}
+function pickVoice(){
+  const rank = v => (/en[-_]US/i.test(v.lang)?0:10) + (/Google/i.test(v.name)?0:3) + (v.localService?1:0);
+  return voices.slice().sort((a,b)=>rank(a)-rank(b))[0] || null;
+}
+function stopSpeaking(){ speakToken++; try { speechSynthesis.cancel(); } catch(e){} }
+function speak(text, rate, onend){
+  if (!('speechSynthesis' in window)){ alert('このブラウザでは見本の読み上げが使えません'); return; }
+  stopSpeaking();
+  const my = speakToken;
+  const parts = (text.match(/[^.!?\n]+[.!?]*/g) || []).map(s => s.trim()).filter(Boolean);
+  if (!parts.length){ if (onend) onend(); return; }
+  const voice = pickVoice();
+  let i = 0;
+  const next = () => {
+    if (my !== speakToken) return;
+    if (i >= parts.length){ if (onend) onend(); return; }
+    const u = new SpeechSynthesisUtterance(parts[i++]);
+    u.lang = 'en-US'; u.rate = rate; if (voice) u.voice = voice;
+    u.onend = next; u.onerror = next;
+    speechSynthesis.speak(u);
+  };
+  setTimeout(next, 80);   // cancel() の直後に話し始めると止まることがあるため
+}
+if ('speechSynthesis' in window){ speechSynthesis.onvoiceschanged = loadVoices; loadVoices(); }
+window.addEventListener('pagehide', stopSpeaking);
+
+// ---- 英文 ----
+function updateWc(){ const n = tokenize($('refText').value).length; $('wc').textContent = n + ' words'; }
+$('refText').value = SAMPLE; updateWc();
+$('refText').addEventListener('input', updateWc);
+$('btnSample').addEventListener('click', () => { $('refText').value = SAMPLE; updateWc(); });
+$('btnClear').addEventListener('click', () => { $('refText').value = ''; updateWc(); $('refText').focus(); });
+$('btnModel').addEventListener('click', () => speak($('refText').value, parseFloat($('rate').value)));
+$('btnStopModel').addEventListener('click', stopSpeaking);
+
+// ---- 録音 ----
+const S = {rec:false, stream:null, mr:null, chunks:[], t0:0, timer:null, url:null, busy:false};
+function pickMime(){
+  const c = ['audio/webm;codecs=opus','audio/webm','audio/mp4','audio/ogg;codecs=opus'];
+  if (typeof MediaRecorder === 'undefined' || !MediaRecorder.isTypeSupported) return '';
+  return c.find(t => MediaRecorder.isTypeSupported(t)) || '';
+}
+const fmt = s => Math.floor(s/60) + ':' + String(Math.floor(s%60)).padStart(2,'0');
+async function startRec(){
+  if (!asr){ setMsg('recMsg', 'warn', '先に①の準備(モデルの読み込み)が終わるまでお待ちください。'); return; }
+  if (!tokenize($('refText').value).length){ setMsg('recMsg', 'warn', '先に英文を入れてください。'); return; }
+  setMsg('recMsg', '', '');
+  stopSpeaking();
+  try { S.stream = await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true, noiseSuppression:true, channelCount:1}}); }
+  catch(e){ setMsg('recMsg', 'err', 'マイクが使えません(' + (e.name||e.message) + ')。アドレスバーの🔒からマイクを許可してください。それでもだめなら、学校の管理設定でこのサイトのマイクが止められている可能性があります(先生に相談)。'); return; }
+  S.chunks = [];
+  const mime = pickMime();
+  try { S.mr = new MediaRecorder(S.stream, mime ? {mimeType:mime} : undefined); }
+  catch(e){ S.stream.getTracks().forEach(t => t.stop()); setMsg('recMsg', 'err', '録音を始められませんでした: ' + e.message); return; }
+  S.mr.ondataavailable = e => { if (e.data && e.data.size) S.chunks.push(e.data); };
+  S.mr.onstop = onStopped;
+  S.mr.start(250);
+  S.rec = true; S.t0 = Date.now(); S.refText = $('refText').value;
+  $('btnRec').textContent = '⏹ 録音ストップ';
+  $('refText').disabled = true;
+  $('timer').textContent = '0:00';
+  S.timer = setInterval(() => { $('timer').textContent = fmt((Date.now()-S.t0)/1000); }, 250);
+  setTimeout(() => { if (S.rec) stopRec(); }, 120000);
+}
+function stopRec(){
+  if (!S.rec) return;
+  S.rec = false; clearInterval(S.timer);
+  $('btnRec').disabled = true; $('btnRec').textContent = '⏳ 解析中…';
+  try { S.mr.stop(); } catch(e){}
+}
+$('btnRec').addEventListener('click', () => S.rec ? stopRec() : startRec());
+
+async function decode16k(blob){
+  const ac = new (window.AudioContext || window.webkitAudioContext)({sampleRate:16000});
+  const buf = await ac.decodeAudioData(await blob.arrayBuffer());
+  try { ac.close(); } catch(e){}
+  return buf.getChannelData(0).slice();
+}
+const tick = () => new Promise(r => setTimeout(r, 30));
+
+async function onStopped(){
+  S.stream.getTracks().forEach(t => t.stop());
+  const blob = new Blob(S.chunks, {type: (S.mr && S.mr.mimeType) || 'audio/webm'});
+  if (S.url) URL.revokeObjectURL(S.url);
+  S.url = URL.createObjectURL(blob); $('player').src = S.url;
+  $('resSec').style.display = 'block';
+  $('accNum').textContent = '--'; $('verdict').textContent = ''; $('words').textContent = ''; $('tips').textContent = ''; $('practiceBox').textContent = '';
+  const banner = $('resBanner'); banner.textContent = '';
+  const say = (cls, t) => { const d=document.createElement('div'); d.className='banner '+cls; d.textContent=t; banner.appendChild(d); };
+  $('resSec').scrollIntoView({behavior:'smooth', block:'start'});
+  try {
+    const x = await decode16k(blob);
+    const sec = x.length/16000;
+    if (sec < 1){ throw new Error('録音が短すぎます。もう一度、英文を読んでください。'); }
+    const chunks = splitChunks(x, 16000, 10, 2.5);
+    const texts = [];
+    const tAll = performance.now();
+    const guessSec = Math.round(sec * RTF_GUESS);
+    for (let i=0;i<chunks.length;i++){
+      let msg;
+      if (i === 0) msg = `解析中… ${i+1}/${chunks.length}(全部で、およそ ${guessSec} 秒かかる見込みです)`;
+      else {
+        const per = (performance.now()-tAll) / i;
+        msg = `解析中… ${i+1}/${chunks.length}(あと、およそ ${Math.max(1, Math.round(per*(chunks.length-i)/1000))} 秒)`;
+      }
+      banner.textContent = ''; say('info', msg);
+      await tick();
+      const out = await asr(chunks[i]);
+      texts.push((out && out.text) ? out.text : '');
+    }
+    banner.textContent = '';
+    const heard = texts.join(' ').trim();
+    const ev = evaluatePhonemes(S.refText, heard, dictText);
+    render(ev, say);
+  } catch(e){
+    console.error(e);
+    banner.textContent = '';
+    say('err', '解析に失敗しました: ' + (e && e.message ? e.message : e));
+  }
+  $('btnRec').disabled = !asr; $('btnRec').textContent = '🎙 録音スタート';
+  $('refText').disabled = false; $('timer').textContent = '0:00';
+}
+
+// ---- 結果の表示 ----
+function verdictFor(a){
+  if (a >= 90) return '🌟 とてもよく言えています!';
+  if (a >= 75) return '👍 よく言えています。あと少し!';
+  if (a >= 60) return '🙂 もう少し。ヒントを見て練習しましょう。';
+  return '📣 見本をゆっくり聞いて、まねして読んでみましょう。';
+}
+function render(ev, say){
+  if (ev.accuracy == null){ $('accNum').textContent = '--'; say('warn', '正解の音を作れませんでした(辞書にない単語ばかりの可能性があります)。'); }
+  else { $('accNum').textContent = Math.round(ev.accuracy); $('verdict').textContent = verdictFor(ev.accuracy); }
+  const unk = ev.words.filter(w => !w.known).map(w => w.raw);
+  if (unk.length) say('warn', '辞書にない単語は採点から除きました: ' + unk.join(', '));
+  if (ev.heardCanon.length < ev.phonemeCount*0.3) say('warn', '聞き取れた音の数がとても少ないです。静かな場所で、マイクに近づいて読んでみてください。');
+  const box = $('words'); box.textContent = '';
+  ev.words.forEach(w => {
+    const d = document.createElement('div');
+    d.className = 'wc' + (!w.known ? ' unk' : (w.score >= 0.85 ? ' good' : (w.score >= 0.6 ? ' mid' : ' low')));
+    const en = document.createElement('div'); en.className='en'; en.textContent = w.raw;
+    const ip = document.createElement('div'); ip.className='ipa';
+    w.phones.forEach(ph => {
+      const s = document.createElement('span'); s.className = 'p ' + ph.status; s.textContent = ph.p;
+      if (ph.status==='sub') s.title = `${ph.p} → ${ph.heard} に聞こえた`;
+      if (ph.status==='del') s.title = '聞こえなかった';
+      ip.appendChild(s);
+    });
+    if (!w.known) ip.textContent = '?';
+    d.append(en, ip);
+    if (w.known) d.addEventListener('click', () => speak(w.raw, 0.75));
+    box.appendChild(d);
+  });
+  const tips = $('tips'); tips.textContent = '';
+  const used = new Set(); let shown = 0;
+  ev.confusions.forEach(c => {
+    if (shown >= 5) return;
+    const t = tipFor(c.key); if (!t || used.has(t)) return;
+    used.add(t); shown++;
+    const d = document.createElement('div'); d.className='tip';
+    d.textContent = `${c.key.replace('>',' → ')}(${c.n}回): ${t}`;
+    tips.appendChild(d);
+  });
+  if (!shown) tips.textContent = ev.accuracy != null && ev.accuracy >= 85 ? '目立つまちがいは見つかりませんでした。' : '(ヒントを出せるパターンが見つかりませんでした)';
+
+  // 練習する単語(点が低かった単語)
+  const pb = $('practiceBox'); pb.textContent = '';
+  const seen = new Set(), low = [];
+  ev.words.forEach(w => {
+    const k = w.raw.toLowerCase();
+    if (w.known && w.score !== null && w.score < 0.7 && !seen.has(k)){ seen.add(k); low.push(w); }
+  });
+  if (low.length){
+    const h = document.createElement('div'); h.className='small'; h.textContent='練習しよう(ボタンで見本を聞く):'; pb.appendChild(h);
+    low.slice(0, 12).forEach(w => {
+      const b = document.createElement('button'); b.textContent = '🔊 ' + w.raw;
+      b.addEventListener('click', () => speak(w.raw, 0.75));
+      pb.appendChild(b);
+    });
+  }
+}
+
+$('btnCompare').addEventListener('click', () => {
+  const p = $('player'); if (!p.src) return;
+  p.pause(); p.currentTime = 0;
+  speak(S.refText || $('refText').value, parseFloat($('rate').value), () => { p.currentTime = 0; p.play().catch(()=>{}); });
+});
+$('btnRetry').addEventListener('click', () => {
+  $('resSec').style.display = 'none'; stopSpeaking();
+  try { $('player').pause(); } catch(e){}
+  window.scrollTo({top:0, behavior:'smooth'});
+});
+
+// ページを開いたら、自動でモデルを読み込む
+loadModel();
+</script>
+</body>
+</html>
